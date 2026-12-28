@@ -29,6 +29,12 @@ jobs:
           import zipfile
           from pathlib import Path
 
+          # Once source is restored, preserve subsequent reviewed commits rather than overwriting them from the bootstrap archive.
+          required_root = Path("app/src/main/java/com/igris/assistant/MainActivity.kt")
+          if Path("settings.gradle.kts").is_file() and required_root.is_file():
+              print("Android source already restored; preserving committed project files.")
+              raise SystemExit(0)
+
           bundle_dir = Path("source-bundle")
           parts = sorted(bundle_dir.glob("*.b64"))
           if len(parts) != 6:
