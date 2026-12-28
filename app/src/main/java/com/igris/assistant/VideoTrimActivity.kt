@@ -250,9 +250,10 @@ class VideoTrimActivity : Activity() {
                 muxer = null
             } ?: throw IllegalStateException("Could not open output file.")
             if (sampleCount == 0) throw IllegalStateException("No video samples were written.")
+            val savedUri = outputUri ?: throw IllegalStateException("Output video URI is missing.")
             val completed = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-            contentResolver.update(outputUri, completed, null, null)
-            return outputUri
+            contentResolver.update(savedUri, completed, null, null)
+            return savedUri
         } catch (error: Exception) {
             if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
