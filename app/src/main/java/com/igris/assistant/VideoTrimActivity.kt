@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -227,7 +228,7 @@ class VideoTrimActivity : Activity() {
                 muxer!!.start()
                 muxerStarted = true
                 val buffer = ByteBuffer.allocateDirect(maxBuffer)
-                val bufferInfo = MediaMuxer.BufferInfo()
+                val bufferInfo = MediaCodec.BufferInfo()
 
                 while (true) {
                     val sourceTrack = extractor.sampleTrackIndex
