@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.igris.assistant"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
         versionCode = 3
         versionName = "1.0.0"
