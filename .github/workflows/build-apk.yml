@@ -1,0 +1,117 @@
+name: Build IGRIS APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Restore source, test, and build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore and validate Android project from source archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import io
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          bundle_dir = Path("source-bundle")
+          parts = sorted(bundle_dir.glob("*.b64"))
+          if len(parts) != 6:
+              raise SystemExit(f"Expected 6 archive chunks; found {len(parts)}")
+
+          encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
+          archive_bytes = base64.b64decode(encoded, validate=True)
+          with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+              bad_member = archive.testzip()
+              if bad_member:
+                  raise SystemExit(f"Corrupt ZIP member: {bad_member}")
+              names = archive.namelist()
+              required = [
+                  "IGRIS-Android/settings.gradle.kts",
+                  "IGRIS-Android/app/build.gradle.kts",
+                  "IGRIS-Android/app/src/main/AndroidManifest.xml",
+                  "IGRIS-Android/app/src/main/java/com/igris/assistant/MainActivity.kt",
+              ]
+              for item in required:
+                  if item not in names:
+                      raise SystemExit(f"Missing required project file: {item}")
+              archive.extractall("restore")
+
+          source_root = Path("restore/IGRIS-Android")
+          if not source_root.is_dir():
+              raise SystemExit("Source root directory is missing")
+
+          # Keep this bootstrap workflow; the source archive's old workflow
+          # would otherwise replace the archive-restoration build pipeline.
+          for name in [".gitignore", "README.md", "build.gradle.kts",
+                       "gradle.properties", "settings.gradle.kts", "app"]:
+              source = source_root / name
+              target = Path(name)
+              if source.is_dir():
+                  shutil.copytree(source, target, dirs_exist_ok=True)
+              elif source.is_file():
+                  shutil.copy2(source, target)
+
+          print(f"Validated {len(names)} entries; Android project restored.")
+          PY
+
+      - name: Commit restored project files to repository
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .gitignore README.md build.gradle.kts gradle.properties settings.gradle.kts app
+          if git diff --cached --quiet; then
+            echo "Project files are already present."
+          else
+            git commit -m "Restore IGRIS Android source project"
+            git push origin HEAD:main
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IGRIS-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
